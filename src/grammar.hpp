@@ -20,10 +20,10 @@ namespace coverio {
 inline void build_visual_grammar(TrackIdentity& id, int motif_override = -1, float hue_override = -1.0f) {
     PRNG rng(id.seed);
 
-    if (motif_override >= 0 && motif_override <= 3) {
+    if (motif_override >= 0 && motif_override < kNumWorlds) {
         id.motif = static_cast<MotifFamily>(motif_override);
     } else {
-        id.motif = static_cast<MotifFamily>(rng.range_int(0, 3));
+        id.motif = static_cast<MotifFamily>(rng.range_int(0, kNumWorlds - 1));
     }
 
     id.base_rotation = rng.range(0.0f, static_cast<float>(kTwoPi));
@@ -252,7 +252,7 @@ inline FieldSample eval_world(const NoiseField& noise, const TrackIdentity& id,
         out.filament = std::clamp(std::pow(c1 * c2, 1.8f) * (1.8f + 1.4f * ap.high + 0.8f * ap.bass), 0.0f, 1.2f);
         out.depth    = std::clamp(cloud, 0.0f, 1.0f);
 
-    } else {
+    } else if (id.motif == MotifFamily::Aurora) {
         // Aurora: sweeping harmonic atmospheric curtains over deep starlit obsidian
         float rx = px * cos_r - py * sin_r;
         float ry = px * sin_r + py * cos_r;
@@ -271,6 +271,224 @@ inline FieldSample eval_world(const NoiseField& noise, const TrackIdentity& id,
         out.density  = std::pow(d, ap.contrast);
         out.filament = std::pow(curtain, 2.4f) * band_env * (0.75f + 0.85f * ap.high);
         out.depth    = std::clamp(fold, 0.0f, 1.0f);
+
+    } else if (id.motif == MotifFamily::Eclipse) {
+        // Dark planetary core ringed by a blazing turbulent solar corona & flares
+        float disc_r = 0.34f + 0.035f * ap.bass;
+        float corona_turb = noise.fbm(std::cos(theta) * 2.4f + ap.z_time * 0.4f,
+                                      std::sin(theta) * 2.4f - ap.z_time * 0.3f,
+                                      r * 2.2f - ap.flow_t * 0.8f, octaves_main);
+        float flare = noise.ridged(std::cos(theta) * 4.2f + corona_turb * 1.4f,
+                                   std::sin(theta) * 4.2f - corona_turb * 1.4f,
+                                   r * 1.8f - ap.flow_t, std::max(3, octaves_main - 1));
+        float dist_out = std::max(0.0f, r - disc_r);
+        float corona_env = std::exp(-dist_out * (3.1f - 0.8f * ap.bass));
+        float rim = std::exp(-std::pow((r - disc_r) / 0.035f, 2.0f));
+        float occ = std::clamp((r - (disc_r - 0.025f)) / 0.035f, 0.0f, 1.0f);
+        float bg_haze = noise.fbm(px * 1.8f, py * 1.8f, ap.z_time * 0.5f, 3) * 0.22f;
+
+        float d = (bg_haze + corona_env * (0.55f + 0.85f * corona_turb) + rim * 0.65f) * occ;
+        out.density  = std::clamp(std::pow(std::max(0.0f, d), ap.contrast), 0.0f, 1.35f);
+        out.filament = (flare * corona_env * (0.75f + 0.65f * ap.high) + rim * (0.75f + 0.5f * ap.bass)) * occ;
+        out.depth    = corona_turb;
+
+    } else if (id.motif == MotifFamily::Supernova) {
+        // Explosive shockwave shell with anisotropic outward ejecta tendrils
+        float shell_r = 0.46f + 0.08f * ap.bass + radial_mod * 1.6f;
+        float radial_smooth = r / (r + 0.14f);
+        float ang_x = std::cos(theta) * 3.8f * radial_smooth;
+        float ang_y = std::sin(theta) * 3.8f * radial_smooth;
+        float ejecta = noise.ridged(ang_x + px * 1.4f, ang_y + py * 1.4f,
+                                    r * 2.0f - ap.flow_t * 1.1f, octaves_main);
+        float smoke  = noise.fbm(px * id.scale_factor + ejecta * 0.9f,
+                                 py * id.scale_factor - ejecta * 0.9f, ap.z_time, std::max(3, octaves_main - 1));
+        float shell_env = std::exp(-std::pow((r - shell_r) / (0.18f + 0.06f * ap.mid), 2.0f));
+        float core_glow = std::exp(-r * r * 14.0f) * (0.65f + 0.40f * ap.bass);
+        float d = std::clamp(core_glow + shell_env * (0.22f + 0.78f * smoke * ejecta * 1.6f), 0.0f, 1.15f);
+
+        out.density  = std::pow(d, ap.contrast);
+        out.filament = std::pow(ejecta, 2.6f) * (shell_env * 0.95f + core_glow * 0.45f) * (0.6f + 0.65f * ap.high);
+        out.depth    = smoke;
+
+    } else if (id.motif == MotifFamily::Topography) {
+        // Fluid-warped luminous iso-contour terrain lines over dark obsidian valleys
+        float rx = (px * cos_r - py * sin_r) * id.scale_factor * 0.78f;
+        float ry = (px * sin_r + py * cos_r) * id.scale_factor * 0.78f;
+        float wx = noise.fbm(rx, ry, ap.z_time * 0.6f, 3) - 0.5f;
+        float wy = noise.fbm(rx + 4.3f, ry + 7.1f, ap.z_time * 0.6f + 1.5f, 3) - 0.5f;
+        float elev = noise.fbm(rx + ap.warp_amp * 1.25f * wx,
+                               ry + ap.warp_amp * 1.25f * wy, ap.z_time * 0.5f, octaves_main);
+        float bands = 9.0f + 5.0f * id.norm_tempo;
+        float phase = elev * bands + ap.flow_t * 0.4f;
+        float frac = phase - std::floor(phase);
+        float line = std::exp(-std::pow((frac - 0.5f) * 10.5f, 2.0f));
+        float valley = std::pow(std::clamp(elev, 0.0f, 1.0f), 1.45f);
+        float env = 1.06f - 0.30f * std::clamp(r * 0.85f, 0.0f, 1.0f);
+
+        out.density  = std::clamp((valley * 0.68f + line * (0.48f + 0.35f * ap.mid)) * env, 0.0f, 1.35f);
+        out.filament = line * (0.55f + 0.75f * ap.high + 0.35f * valley) * env;
+        out.depth    = valley;
+
+    } else if (id.motif == MotifFamily::Cellular) {
+        // Organic Voronoi cosmic web / bioluminescent cracked membrane
+        float rx = (px * cos_r - py * sin_r) * (2.6f + 1.4f * id.norm_tempo);
+        float ry = (px * sin_r + py * cos_r) * (2.6f + 1.4f * id.norm_tempo);
+        float wx = noise.fbm(rx * 0.45f, ry * 0.45f, ap.z_time * 0.7f, 3) - 0.5f;
+        float wy = noise.fbm(rx * 0.45f + 5.7f, ry * 0.45f + 2.3f, ap.z_time * 0.7f + 1.1f, 3) - 0.5f;
+        auto [f1, edge1] = noise.voronoi(rx + wx * ap.warp_amp * 1.15f,
+                                         ry + wy * ap.warp_amp * 1.15f, ap.z_time * 1.3f);
+        auto [f2, edge2] = noise.voronoi(rx * 1.85f - wy * 0.9f + 3.1f,
+                                         ry * 1.85f + wx * 0.9f - 4.7f, ap.z_time * 1.7f + 2.0f);
+        float mist = noise.fbm(rx * 0.35f, ry * 0.35f, ap.z_time * 0.5f, 3);
+        float web = std::clamp(edge1 * 0.85f + edge2 * 0.45f, 0.0f, 1.2f);
+        float env = 1.05f - 0.28f * std::clamp(r * 0.85f, 0.0f, 1.0f);
+
+        out.density  = std::clamp((mist * 0.42f + (1.0f - f1) * 0.32f + web * 0.65f) * env, 0.0f, 1.35f);
+        out.filament = std::pow(web, 1.35f) * (0.65f + 0.75f * ap.high + 0.40f * ap.bass) * env;
+        out.depth    = 1.0f - f1;
+
+    } else if (id.motif == MotifFamily::Horizon) {
+        // Luminous atmospheric sky reflected in rippled dark obsidian liquid
+        float hy = 0.06f + 0.05f * std::sin(id.base_rotation);
+        float dy = uy - hy;
+        bool is_water = (dy > 0.0f);
+        float sy = is_water ? (hy - dy * 0.72f) : uy;
+        float sx = ux;
+        if (is_water) {
+            float rip = std::sin(dy * 52.0f - ap.flow_t * 3.2f + noise.grad2(ux * 4.0f, dy * 12.0f) * 3.0f);
+            sx += rip * (0.018f + 0.025f * dy) * (0.7f + 0.6f * ap.mid);
+        }
+        float clouds = noise.fbm(sx * id.scale_factor * 0.95f + ap.flow_t * 0.15f,
+                                 sy * id.scale_factor * 1.45f, ap.z_time * 0.8f, octaves_main);
+        float ridge  = noise.ridged(sx * id.scale_factor * 1.3f,
+                                    sy * id.scale_factor * 1.9f, ap.z_time, std::max(3, octaves_main - 1));
+        float horizon_glow = std::exp(-std::fabs(dy) * (4.6f - 1.2f * ap.bass));
+        float water_atten = is_water ? (0.76f * std::exp(-dy * 0.75f)) : 1.0f;
+        float d = (clouds * 0.58f + horizon_glow * (0.62f + 0.42f * clouds)) * water_atten;
+
+        out.density  = std::clamp(std::pow(std::max(0.0f, d), ap.contrast), 0.0f, 1.35f);
+        out.filament = (horizon_glow * (0.70f + 0.60f * ap.bass) + ridge * horizon_glow * 0.65f) * water_atten;
+        out.depth    = clouds;
+
+    } else if (id.motif == MotifFamily::Prism) {
+        // Volumetric diagonal light shafts cutting through swirling dark mist
+        float rx = px * cos_r - py * sin_r;
+        float ry = px * sin_r + py * cos_r;
+        float fan_x = rx / (1.35f + 0.45f * ry);
+        float beam_freq = 11.0f + 7.0f * id.norm_tempo;
+        float warp = noise.fbm(rx * 1.5f, ry * 1.5f, ap.z_time * 0.7f, 3) - 0.5f;
+        float b1 = 0.5f + 0.5f * std::sin(fan_x * beam_freq + warp * 2.2f + ap.flow_t * 0.5f);
+        float b2 = 0.5f + 0.5f * std::sin(fan_x * (beam_freq * 1.65f) - warp * 1.6f - ap.flow_t * 0.35f);
+        float beams = (std::pow(b1, 3.2f) * 0.72f + std::pow(b2, 4.0f) * 0.48f) * std::exp(-std::fabs(rx) * 0.45f);
+        float mist = noise.fbm(rx * 1.9f + warp * 1.7f, ry * 1.1f - ap.flow_t * 0.25f, ap.z_time, octaves_main);
+        float caustic_shaft = noise.ridged(fan_x * 4.5f + warp * 1.1f, ry * 0.6f, ap.z_time * 1.1f, 3);
+        float d = std::clamp(mist * 0.42f + beams * (0.48f + 0.72f * mist) * (0.82f + 0.35f * ap.bass), 0.0f, 1.20f);
+
+        out.density  = std::pow(d, ap.contrast);
+        out.filament = beams * (0.45f + 0.65f * caustic_shaft) * (0.65f + 0.65f * ap.high + 0.30f * ap.mid);
+        out.depth    = mist;
+
+    } else if (id.motif == MotifFamily::Ripples) {
+        // Multi-source concentric liquid standing-wave interference
+        float k_wave = 14.0f + 10.0f * id.norm_tempo;
+        float wsum = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            float a = id.base_rotation + static_cast<float>(kTwoPi * i / 4.0) + 0.35f * std::sin(i * 2.7f);
+            float dist_c = 0.36f + 0.14f * ((i % 2 == 0) ? 1.0f : -1.0f);
+            float sx = px - std::cos(a) * dist_c;
+            float sy = py - std::sin(a) * dist_c;
+            float dr = std::sqrt(sx * sx + sy * sy);
+            float att = std::exp(-dr * 0.95f);
+            wsum += std::sin(dr * k_wave - ap.flow_t * 2.6f + ap.radial_harmonics[i] * 2.0f) * att;
+        }
+        float drift = noise.fbm(px * 2.2f, py * 2.2f, ap.z_time * 0.7f, 4);
+        float wave_norm = std::clamp(0.5f + 0.28f * wsum + (drift - 0.5f) * 0.45f, 0.0f, 1.25f);
+        float crest = std::pow(std::clamp(wsum * 0.45f + 0.2f, 0.0f, 1.0f), 2.2f);
+        float env = 1.08f - 0.34f * std::clamp(r * 0.85f, 0.0f, 1.0f);
+
+        out.density  = std::clamp(std::pow(wave_norm * env, ap.contrast), 0.0f, 1.35f);
+        out.filament = crest * (0.65f + 0.75f * ap.high + 0.45f * ap.bass) * env;
+        out.depth    = drift;
+
+    } else if (id.motif == MotifFamily::Ember) {
+        // Rising convective thermal smoke plumes & incandescent updrafts
+        float sx = px * id.scale_factor * 1.15f;
+        float sy = py * id.scale_factor * 0.85f + ap.flow_t * 0.95f;  // Upward rise (y increases downward)
+        float curl_x = noise.fbm(sx * 0.9f, sy * 0.9f, ap.z_time * 0.8f, 3) - 0.5f;
+        float curl_y = noise.fbm(sx * 0.9f + 4.7f, sy * 0.9f - 2.9f, ap.z_time * 0.8f + 1.3f, 3) - 0.5f;
+        float plume = noise.fbm(sx + curl_x * ap.warp_amp * 1.9f,
+                                sy + curl_y * ap.warp_amp * 1.4f, ap.z_time, octaves_main);
+        float tongues = noise.ridged(sx * 1.5f + curl_x * 2.2f,
+                                     sy * 1.1f + curl_y * 1.2f, ap.z_time * 1.2f, std::max(3, octaves_main - 1));
+        // Stronger heat base near bottom fading softly toward upper void
+        float vertical_heat = std::clamp(0.45f + 0.55f * (uy + 0.65f), 0.12f, 1.18f);
+        float d = std::clamp(plume * vertical_heat * (0.95f + 0.35f * ap.bass), 0.0f, 1.35f);
+
+        out.density  = std::pow(d, ap.contrast);
+        out.filament = std::pow(tongues, 2.3f) * vertical_heat * (0.65f + 0.75f * ap.mid + 0.45f * ap.high);
+        out.depth    = plume;
+
+    } else if (id.motif == MotifFamily::Fractal) {
+        // Smooth Julia-set orbit-trap filigree suspended in atmospheric nebula haze
+        float rot_x = (px * cos_r - py * sin_r) * 1.32f;
+        float rot_y = (px * sin_r + py * cos_r) * 1.32f;
+        // Deterministic c along the dendrite/spiral boundary of the Mandelbrot cardioid
+        float c_ang = id.base_rotation + ap.z_time * 0.25f;
+        float cr = -0.745f + 0.11f * std::cos(c_ang) + 0.025f * ap.bass;
+        float ci =  0.186f + 0.11f * std::sin(c_ang) + 0.025f * ap.mid;
+
+        float zx = rot_x;
+        float zy = rot_y;
+        float min_trap = 1e9f;
+        float iter_smooth = 0.0f;
+        constexpr int kMaxIter = 28;
+        for (int it = 0; it < kMaxIter; ++it) {
+            float zx2 = zx * zx;
+            float zy2 = zy * zy;
+            float m2 = zx2 + zy2;
+            min_trap = std::min(min_trap, std::fabs(std::sqrt(m2) - 0.65f));
+            if (m2 > 16.0f) {
+                iter_smooth = static_cast<float>(it) - std::log2(std::max(1.0f, std::log2(m2) * 0.5f));
+                break;
+            }
+            zy = 2.0f * zx * zy + ci;
+            zx = zx2 - zy2 + cr;
+            iter_smooth = static_cast<float>(it + 1);
+        }
+        float frac_d = std::clamp(iter_smooth / static_cast<float>(kMaxIter), 0.0f, 1.0f);
+        float trap_glow = std::exp(-min_trap * 7.5f);
+        float haze = noise.fbm(px * 2.0f, py * 2.0f, ap.z_time * 0.6f, 3);
+        float d = std::clamp(haze * 0.30f + std::pow(frac_d, 0.72f) * 0.78f + trap_glow * 0.32f, 0.0f, 1.35f);
+
+        out.density  = std::pow(d, ap.contrast);
+        out.filament = trap_glow * (0.60f + 0.70f * ap.high) * (0.4f + 0.7f * frac_d);
+        out.depth    = haze;
+
+    } else {
+        // Singularity: gravitationally lensed dark event horizon & tilted accretion disk
+        float eh_r = 0.23f + 0.025f * ap.bass;
+        // Gravitational lensing deflection around event horizon
+        float lens = (r > eh_r * 0.5f) ? (1.0f + (eh_r * eh_r * 1.45f) / (r * r + 0.025f)) : 1.0f;
+        float rx = (px * cos_r - py * sin_r);
+        float ry = (px * sin_r + py * cos_r);
+        // Tilted accretion plane (compressed vertically) + lensed upper/lower halo
+        float disk_y = ry * 3.8f;
+        float disk_r = std::sqrt(rx * rx + disk_y * disk_y);
+        float disk_ang = std::atan2(disk_y, rx) + 2.4f / (disk_r + 0.25f) - ap.flow_t * 1.1f;
+        float disk_noise = noise.ridged(std::cos(disk_ang) * 2.5f + disk_r * 3.0f,
+                                        std::sin(disk_ang) * 2.5f, ap.z_time, std::max(3, octaves_main - 1));
+        float disk_band = std::exp(-std::pow((disk_r - 0.52f) / 0.24f, 2.0f)) * std::exp(-std::fabs(ry) * 4.5f);
+
+        // Lensed photon ring & bent background mist
+        float photon_ring = std::exp(-std::pow((r - (eh_r * 1.14f)) / 0.032f, 2.0f));
+        float lensed_halo = std::exp(-std::pow((r - (eh_r * 1.55f)) / 0.26f, 2.0f)) *
+                            noise.fbm(rx * lens * 1.8f, ry * lens * 1.8f, ap.z_time * 0.7f, 4);
+        float eh_mask = std::clamp((r - (eh_r - 0.015f)) / 0.028f, 0.0f, 1.0f);
+
+        float d = (disk_band * (0.65f + 0.85f * disk_noise) + lensed_halo * 0.72f + photon_ring * 0.90f) * eh_mask;
+        out.density  = std::clamp(std::pow(std::max(0.0f, d), ap.contrast), 0.0f, 1.35f);
+        out.filament = (photon_ring * (0.90f + 0.55f * ap.bass) + disk_band * disk_noise * (0.75f + 0.65f * ap.high)) * eh_mask;
+        out.depth    = disk_noise;
     }
 
     return out;

@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace coverio {
 
@@ -138,6 +139,39 @@ public:
             amp *= 0.50f;
         }
         return (norm > 0.0f) ? std::clamp(sum / norm, 0.0f, 1.0f) : 0.0f;
+    }
+
+    // Fast 2D Voronoi / Worley cellular field returning {f1, edge_ridge} in [0, 1].
+    // Smoothly animates cell points using z phase for Video Mode.
+    inline std::pair<float, float> voronoi(float x, float y, float z) const {
+        int ix = fast_floor(x);
+        int iy = fast_floor(y);
+        float fx = x - static_cast<float>(ix);
+        float fy = y - static_cast<float>(iy);
+
+        float d1 = 8.0f;
+        float d2 = 8.0f;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                int cx = ix + dx;
+                int cy = iy + dy;
+                float h1 = hash21(cx, cy);
+                float h2 = hash21(cx + 131, cy - 277);
+                float px = static_cast<float>(dx) + 0.5f + 0.42f * std::sin(h1 * 6.283185f + z * 1.6f);
+                float py = static_cast<float>(dy) + 0.5f + 0.42f * std::cos(h2 * 6.283185f - z * 1.3f);
+                float rx = px - fx;
+                float ry = py - fy;
+                float d = std::sqrt(rx * rx + ry * ry);
+                if (d < d1) {
+                    d2 = d1;
+                    d1 = d;
+                } else if (d < d2) {
+                    d2 = d;
+                }
+            }
+        }
+        float edge = std::exp(-(d2 - d1) * 9.5f);
+        return {std::clamp(d1, 0.0f, 1.0f), std::clamp(edge, 0.0f, 1.0f)};
     }
 
     // Fast deterministic cell hash in [0, 1) for stardust & micro-grain.

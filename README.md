@@ -14,7 +14,7 @@ Same audio in, exact same atmospheric dark-mode artwork out, with zero manual tw
    - In Video Mode, precomputes a smoothed frame-accurate timeline with fast-attack / slow-release envelopes so every frame is stateless and parallelizable.
 3. **Atmospheric Shader Engine (`src/noise.hpp`, `src/grammar.hpp`)**
    - Multi-octave rotated fBm, 2-stage domain warping, ridged multifractal filaments, radial advection, multi-layer procedural stardust, ACES filmic tone mapping, and anti-banding dither.
-   - Four deterministic atmospheric worlds (`Nebula`, `Vortex`, `Caustics`, `Aurora`) colored by a painterly 5-stop hue-shifted OKLCH ramp derived from spectral centroid.
+   - Fourteen deterministic atmospheric worlds (`nebula`, `vortex`, `caustics`, `aurora`, `eclipse`, `supernova`, `topography`, `cellular`, `horizon`, `prism`, `ripples`, `ember`, `fractal`, `singularity`) colored by a painterly 5-stop hue-shifted OKLCH ramp derived from spectral centroid + audio hash.
 4. **Output Pipeline (`src/png_writer.hpp`, `src/video_pipe.hpp`, `src/renderer.hpp`)**
    - Multithreaded CPU rendering for `3000×3000` PNG covers (via system `zlib`) and `480p` / `720p` / `1080p` MP4 procedural shows piped directly into `ffmpeg` with original audio muxed.
 

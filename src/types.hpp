@@ -101,20 +101,42 @@ inline Color oklch_to_srgb(float L, float C, float H_deg, float alpha = 1.0f) {
     };
 }
 
-// 4 atmospheric shader worlds driven by domain-warped fBm, fluid curl, and stardust.
+constexpr int kNumWorlds = 14;
+
+// 14 atmospheric shader worlds driven by domain-warped fBm, curl turbulence, Voronoi, and optics.
 enum class MotifFamily : int {
-    Nebula   = 0,  // Turbulent domain-warped cosmic dust + radial stellar wind + starfield
-    Vortex   = 1,  // Spiral accretion curl turbulence + harmonic plasma arms
-    Caustics = 2,  // Abyssal refracted light filaments + deep volumetric interference
-    Aurora   = 3   // Sweeping harmonic light curtains folded over a starlit obsidian sky
+    Nebula      = 0,   // Turbulent domain-warped cosmic dust + radial stellar wind
+    Vortex      = 1,   // Spiral accretion curl turbulence + harmonic plasma arms
+    Caustics    = 2,   // Abyssal refracted light filaments + deep volumetric interference
+    Aurora      = 3,   // Sweeping harmonic light curtains folded over starlit obsidian
+    Eclipse     = 4,   // Dark planetary core ringed by turbulent solar corona & flares
+    Supernova   = 5,   // Explosive shockwave shell with anisotropic ejecta tendrils
+    Topography  = 6,   // Fluid-warped luminous iso-contour terrain ridges
+    Cellular    = 7,   // Organic Voronoi cosmic web / bioluminescent cracked membrane
+    Horizon     = 8,   // Luminous atmospheric sky mirrored in rippled dark liquid
+    Prism       = 9,   // Volumetric diagonal light shafts cutting through swirling mist
+    Ripples     = 10,  // Multi-source concentric liquid standing-wave interference
+    Ember       = 11,  // Rising convective thermal smoke plumes & glowing updrafts
+    Fractal     = 12,  // Smooth Julia orbit-trap filigree suspended in atmospheric haze
+    Singularity = 13   // Gravitationally lensed dark event horizon & tilted accretion disk
 };
 
 inline const char* motif_name(MotifFamily m) {
     switch (m) {
-        case MotifFamily::Nebula:   return "NEBULA";
-        case MotifFamily::Vortex:   return "VORTEX";
-        case MotifFamily::Caustics: return "CAUSTICS";
-        case MotifFamily::Aurora:   return "AURORA";
+        case MotifFamily::Nebula:      return "NEBULA";
+        case MotifFamily::Vortex:      return "VORTEX";
+        case MotifFamily::Caustics:    return "CAUSTICS";
+        case MotifFamily::Aurora:      return "AURORA";
+        case MotifFamily::Eclipse:     return "ECLIPSE";
+        case MotifFamily::Supernova:   return "SUPERNOVA";
+        case MotifFamily::Topography:  return "TOPOGRAPHY";
+        case MotifFamily::Cellular:    return "CELLULAR";
+        case MotifFamily::Horizon:     return "HORIZON";
+        case MotifFamily::Prism:       return "PRISM";
+        case MotifFamily::Ripples:     return "RIPPLES";
+        case MotifFamily::Ember:       return "EMBER";
+        case MotifFamily::Fractal:     return "FRACTAL";
+        case MotifFamily::Singularity: return "SINGULARITY";
     }
     return "UNKNOWN";
 }

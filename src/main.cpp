@@ -25,8 +25,10 @@ void print_usage(const char* prog) {
         << "  --size <WxH>           Explicit pixel dimensions (default: 3000x3000 cover, 1280x720 video)\n"
         << "  --res <preset>         Preset: 480p, 720p, 1080p, cover (3000x3000), thumb (1080x1080)\n"
         << "  --fps <N>              Framerate for video mode (default: 60)\n"
-        << "  --world <name>         Force world: nebula, vortex, caustics, aurora\n"
-        << "  --motif <0..3>         Numeric alias for --world (0=Nebula..3=Aurora)\n"
+        << "  --world <name>         Force world: nebula, vortex, caustics, aurora, eclipse,\n"
+        << "                         supernova, topography, cellular, horizon, prism,\n"
+        << "                         ripples, ember, fractal, singularity\n"
+        << "  --motif <0..13>        Numeric alias for --world (0=Nebula..13=Singularity)\n"
         << "  --hue <0..360>         Override primary OKLCH hue in degrees\n"
         << "  --perceptual-hash      Seed from quantized DSP features instead of raw PCM\n"
         << "  --stamp                Show subtle corner technical telemetry stamp\n"
@@ -59,10 +61,20 @@ bool apply_res_preset(const std::string& preset, int& w, int& h) {
 
 int parse_world_name(std::string name) {
     for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    if (name == "nebula" || name == "0")   return 0;
-    if (name == "vortex" || name == "1")   return 1;
-    if (name == "caustics" || name == "2") return 2;
-    if (name == "aurora" || name == "3")   return 3;
+    if (name == "nebula"      || name == "0")  return 0;
+    if (name == "vortex"      || name == "1")  return 1;
+    if (name == "caustics"    || name == "2")  return 2;
+    if (name == "aurora"      || name == "3")  return 3;
+    if (name == "eclipse"     || name == "4")  return 4;
+    if (name == "supernova"   || name == "5")  return 5;
+    if (name == "topography"  || name == "6")  return 6;
+    if (name == "cellular"    || name == "7")  return 7;
+    if (name == "horizon"     || name == "8")  return 8;
+    if (name == "prism"       || name == "9")  return 9;
+    if (name == "ripples"     || name == "10") return 10;
+    if (name == "ember"       || name == "11") return 11;
+    if (name == "fractal"     || name == "12") return 12;
+    if (name == "singularity" || name == "13") return 13;
     return -1;
 }
 
@@ -109,7 +121,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--world" && i + 1 < argc) {
             int w_id = parse_world_name(argv[++i]);
             if (w_id < 0) {
-                std::cerr << "Error: unknown --world (use nebula, vortex, caustics, or aurora)\n";
+                std::cerr << "Error: unknown --world (see --help for all 14 worlds)\n";
                 return 1;
             }
             cfg.motif_override = w_id;
