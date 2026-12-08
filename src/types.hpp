@@ -189,6 +189,7 @@ struct Config {
     int fps = 60;
     int threads = 0;         // 0 = hardware_concurrency
     int motif_override = -1; // -1 = deterministic from seed
+    float hue_override = -1.0f; // < 0 = deterministic from audio
     bool show_stamp = false; // Off by default for pure full-bleed atmospheric artwork
     bool perceptual_hash = false;
 };

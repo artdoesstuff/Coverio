@@ -267,8 +267,8 @@ inline AnalyzedTrack analyze_audio(const std::vector<float>& raw_pcm,
     // 3. Clamp and normalize each DSP metric into [0.0, 1.0] control signals.
     id.norm_tempo    = std::clamp((id.bpm - 70.0f) / 110.0f, 0.0f, 1.0f);
     id.norm_energy   = std::clamp((20.0f * std::log10(id.global_rms + 1e-5f) + 32.0f) / 26.0f, 0.0f, 1.0f);
-    id.norm_centroid = std::clamp((std::log2(std::max(120.0f, id.centroid_hz)) - std::log2(300.0f)) /
-                                      (std::log2(6500.0f) - std::log2(300.0f)),
+    id.norm_centroid = std::clamp((std::log2(std::max(200.0f, id.centroid_hz)) - std::log2(900.0f)) /
+                                      (std::log2(4200.0f) - std::log2(900.0f)),
                                   0.0f, 1.0f);
     id.norm_flatness = std::clamp(id.flatness * 2.2f, 0.0f, 1.0f);
     id.norm_dynamics = std::clamp((id.crest_factor - 2.0f) / 10.0f, 0.0f, 1.0f);

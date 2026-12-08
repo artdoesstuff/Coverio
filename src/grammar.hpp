@@ -17,7 +17,7 @@
 namespace coverio {
 
 // Populate deterministic atmospheric palette & shader parameters from DSP metrics + seed.
-inline void build_visual_grammar(TrackIdentity& id, int motif_override = -1) {
+inline void build_visual_grammar(TrackIdentity& id, int motif_override = -1, float hue_override = -1.0f) {
     PRNG rng(id.seed);
 
     if (motif_override >= 0 && motif_override <= 3) {
@@ -31,22 +31,18 @@ inline void build_visual_grammar(TrackIdentity& id, int motif_override = -1) {
     id.warp_strength = 1.25f + 0.95f * (0.6f * id.norm_energy + 0.4f * id.norm_flatness);
     id.focal_offset  = {rng.range(-0.16f, 0.16f), rng.range(-0.14f, 0.14f)};
 
-    // Map spectral centroid smoothly across a rich atmospheric hue spectrum:
-    // Bass-heavy (< 0.28): Deep crimson / molten ember (18..48 deg)
-    // Warm mid (0.28..0.52): Acid moss / cosmic emerald (108..148 deg)
-    // Cool mid (0.52..0.76): Abyssal teal / glacial cyan (185..230 deg)
-    // Bright (> 0.76): Indigo plasma / ultraviolet magenta (265..325 deg)
+    // Full-spectrum deterministic hue: calibrated centroid anchor + seed & flatness spread
+    // so tracks in the same genre still get distinct, intentional color identities.
     float hue = 125.0f;
-    if (id.norm_centroid < 0.28f) {
-        hue = 18.0f + (id.norm_centroid / 0.28f) * 32.0f;
-    } else if (id.norm_centroid < 0.54f) {
-        hue = 108.0f + ((id.norm_centroid - 0.28f) / 0.26f) * 44.0f;
-    } else if (id.norm_centroid < 0.78f) {
-        hue = 188.0f + ((id.norm_centroid - 0.54f) / 0.24f) * 48.0f;
+    if (hue_override >= 0.0f) {
+        hue = std::fmod(hue_override, 360.0f);
+        if (hue < 0.0f) hue += 360.0f;
     } else {
-        hue = 268.0f + ((id.norm_centroid - 0.78f) / 0.22f) * 58.0f;
+        float centroid_hue = 18.0f + id.norm_centroid * 315.0f;
+        float seed_spread  = rng.range(-62.0f, 62.0f);
+        float flat_shift   = (id.norm_flatness - 0.4f) * 38.0f;
+        hue = std::fmod(centroid_hue + seed_spread + flat_shift + 720.0f, 360.0f);
     }
-    hue = std::fmod(hue + rng.range(-12.0f, 12.0f) + 360.0f, 360.0f);
     id.base_hue_deg = hue;
 
     // Painterly hue-shifted 5-stop OKLCH ramp (cool deep shadows -> vibrant mid -> luminous core).

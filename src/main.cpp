@@ -6,6 +6,7 @@
 #include "video_pipe.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <iomanip>
 #include <iostream>
@@ -24,7 +25,9 @@ void print_usage(const char* prog) {
         << "  --size <WxH>           Explicit pixel dimensions (default: 3000x3000 cover, 1280x720 video)\n"
         << "  --res <preset>         Preset: 480p, 720p, 1080p, cover (3000x3000), thumb (1080x1080)\n"
         << "  --fps <N>              Framerate for video mode (default: 60)\n"
-        << "  --motif <0..3>         Force world: 0=Nebula, 1=Vortex, 2=Caustics, 3=Aurora\n"
+        << "  --world <name>         Force world: nebula, vortex, caustics, aurora\n"
+        << "  --motif <0..3>         Numeric alias for --world (0=Nebula..3=Aurora)\n"
+        << "  --hue <0..360>         Override primary OKLCH hue in degrees\n"
         << "  --perceptual-hash      Seed from quantized DSP features instead of raw PCM\n"
         << "  --stamp                Show subtle corner technical telemetry stamp\n"
         << "  --threads <N>          Worker thread count (default: auto)\n"
@@ -52,6 +55,15 @@ bool apply_res_preset(const std::string& preset, int& w, int& h) {
     if (preset == "cover") { w = 3000; h = 3000; return true; }
     if (preset == "thumb") { w = 1080; h = 1080; return true; }
     return false;
+}
+
+int parse_world_name(std::string name) {
+    for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (name == "nebula" || name == "0")   return 0;
+    if (name == "vortex" || name == "1")   return 1;
+    if (name == "caustics" || name == "2") return 2;
+    if (name == "aurora" || name == "3")   return 3;
+    return -1;
 }
 
 }  // namespace
@@ -94,8 +106,17 @@ int main(int argc, char** argv) {
             size_set = true;
         } else if (arg == "--fps" && i + 1 < argc) {
             cfg.fps = std::clamp(std::stoi(argv[++i]), 10, 120);
+        } else if (arg == "--world" && i + 1 < argc) {
+            int w_id = parse_world_name(argv[++i]);
+            if (w_id < 0) {
+                std::cerr << "Error: unknown --world (use nebula, vortex, caustics, or aurora)\n";
+                return 1;
+            }
+            cfg.motif_override = w_id;
         } else if (arg == "--motif" && i + 1 < argc) {
             cfg.motif_override = std::stoi(argv[++i]);
+        } else if (arg == "--hue" && i + 1 < argc) {
+            cfg.hue_override = std::stof(argv[++i]);
         } else if (arg == "--threads" && i + 1 < argc) {
             cfg.threads = std::max(1, std::stoi(argv[++i]));
         } else if (arg == "--perceptual-hash") {
@@ -146,11 +167,12 @@ int main(int argc, char** argv) {
         std::cerr << "[coverio] Running DSP extraction (" << std::fixed << std::setprecision(2)
                   << audio.original_duration_sec << "s @ " << audio.sample_rate << " Hz)...\n";
         AnalyzedTrack analyzed = analyze_audio(audio.samples, trimmed, audio.sample_rate, cfg);
-        build_visual_grammar(analyzed.identity, cfg.motif_override);
+        build_visual_grammar(analyzed.identity, cfg.motif_override, cfg.hue_override);
 
         const auto& id = analyzed.identity;
         std::cerr << "[coverio] Seed: " << seed_short_hex(id.seed)
                   << " | World: " << motif_name(id.motif)
+                  << " | Hue: " << std::lround(id.base_hue_deg) << " deg"
                   << " | BPM: " << std::lround(id.bpm)
                   << " | Centroid: " << std::fixed << std::setprecision(1) << (id.centroid_hz / 1000.0f) << " kHz"
                   << " | Crest: " << std::setprecision(2) << id.crest_factor << "\n";
